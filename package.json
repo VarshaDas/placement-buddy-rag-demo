@@ -1,0 +1,23 @@
+{
+  "name": "placement-buddy-rag-demo",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node --watch server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/client-bedrock-agent": "^3.1188.0",
+    "@aws-sdk/client-bedrock-agent-runtime": "^3.1188.0",
+    "@aws-sdk/client-s3": "^3.1188.0",
+    "dompurify": "^3.5.1",
+    "express": "^5.3.0",
+    "marked": "^18.4.1",
+    "multer": "^2.5.0"
+  }
+}

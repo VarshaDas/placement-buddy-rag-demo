@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anatomy of RAG: Student Open-Book Exam & AWS Bedrock Architecture</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-hover: #293548;
+    --border: #334155;
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --accent-offline: #38bdf8;
+    --accent-offline-bg: rgba(56, 189, 248, 0.12);
+    --accent-online: #34d399;
+    --accent-online-bg: rgba(52, 211, 153, 0.12);
+    --accent-aws: #fb923c;
+    --accent-aws-bg: rgba(251, 146, 60, 0.15);
+    --accent-warn: #f87171;
+    --accent-warn-bg: rgba(248, 113, 113, 0.12);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: var(--bg);
+    color: var(--text-main);
+    line-height: 1.5;
+    padding: 24px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .container {
+    max-width: 1200px;
+    width: 100%;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .title-group h1 {
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .title-group p {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+    margin-top: 4px;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  button.toggle-btn {
+    background: var(--surface);
+    color: var(--text-main);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  button.toggle-btn:hover {
+    background: var(--surface-hover);
+  }
+
+  button.toggle-btn.active-aws {
+    border-color: var(--accent-aws);
+    background: var(--accent-aws-bg);
+    color: var(--accent-aws);
+  }
+
+  button.toggle-btn.active-analogy {
+    border-color: var(--accent-offline);
+    background: var(--accent-offline-bg);
+    color: var(--accent-offline);
+  }
+
+  button.toggle-btn.active-pitfalls {
+    border-color: var(--accent-warn);
+    background: var(--accent-warn-bg);
+    color: var(--accent-warn);
+  }
+
+  .pipeline-section {
+    background: rgba(30, 41, 59, 0.45);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+
+  .pipeline-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+
+  .pipeline-badge {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+
+  .badge-offline {
+    background: var(--accent-offline-bg);
+    color: var(--accent-offline);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+  }
+
+  .badge-online {
+    background: var(--accent-online-bg);
+    color: var(--accent-online);
+    border: 1px solid rgba(52, 211, 153, 0.3);
+  }
+
+  .pipeline-sub {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+  }
+
+  .flow-row {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+
+  .node {
+    flex: 1;
+    min-width: 195px;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+  }
+
+  .node:hover {
+    transform: translateY(-2px);
+    background: var(--surface-hover);
+  }
+
+  .node.selected {
+    border-color: #f8fafc;
+    box-shadow: 0 0 0 3px rgba(248, 250, 252, 0.15);
+  }
+
+  .node.offline-node.selected {
+    border-color: var(--accent-offline);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+  }
+
+  .node.online-node.selected {
+    border-color: var(--accent-online);
+    box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.2);
+  }
+
+  .step-num {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .node-title {
+    font-size: 1.02rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .analogy-tag {
+    display: inline-block;
+    font-size: 0.78rem;
+    background: rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
+    padding: 3px 8px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+  }
+
+  .aws-tag {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--accent-aws-bg);
+    color: var(--accent-aws);
+    border: 1px solid rgba(251, 146, 60, 0.35);
+    padding: 4px 8px;
+    border-radius: 6px;
+    margin-top: auto;
+  }
+
+  .pitfall-tag {
+    display: none;
+    font-size: 0.76rem;
+    background: var(--accent-warn-bg);
+    color: var(--accent-warn);
+    border: 1px solid rgba(248, 113, 113, 0.35);
+    padding: 4px 8px;
+    border-radius: 6px;
+    margin-top: 8px;
+  }
+
+  body.show-pitfalls .pitfall-tag {
+    display: block;
+  }
+
+  body.hide-aws .aws-tag {
+    display: none;
+  }
+
+  body.hide-analogy .analogy-tag {
+    display: none;
+  }
+
+  .arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 1.35rem;
+    font-weight: 700;
+    user-select: none;
+    padding: 0 2px;
+  }
+
+  .detail-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 24px;
+    display: grid;
+    grid-template-columns: 2fr 1.2fr;
+    gap: 24px;
+  }
+
+  @media (max-width: 820px) {
+    .detail-panel {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .detail-main h2 {
+    font-size: 1.25rem;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .detail-desc {
+    color: #e2e8f0;
+    font-size: 0.96rem;
+    margin-bottom: 14px;
+  }
+
+  .detail-box {
+    background: rgba(15, 23, 42, 0.6);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+
+  .detail-box-label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .label-analogy { color: var(--accent-offline); }
+  .label-aws { color: var(--accent-aws); }
+  .label-warn { color: var(--accent-warn); }
+
+  .detail-box p {
+    font-size: 0.9rem;
+    color: #cbd5e1;
+  }
+
+  .shared-note {
+    margin-top: 12px;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="title-group">
+      <h1>Anatomy of Retrieval-Augmented Generation (RAG)</h1>
+      <p>Click any component below to inspect how it works, its student exam analogy, and its AWS Bedrock implementation.</p>
+    </div>
+    <div class="controls">
+      <button id="btn-analogy" class="toggle-btn active-analogy" onclick="toggleLayer('analogy')">Open-Book Analogies: ON</button>
+      <button id="btn-aws" class="toggle-btn active-aws" onclick="toggleLayer('aws')">AWS Bedrock Labels: ON</button>
+      <button id="btn-pitfalls" class="toggle-btn" onclick="toggleLayer('pitfalls')">Failure Points: OFF</button>
+    </div>
+  </header>
+
+  <!-- PHASE 1: OFFLINE -->
+  <section class="pipeline-section">
+    <div class="pipeline-header">
+      <span class="pipeline-badge badge-offline">Phase 1: Offline Pipeline (Data Ingestion)</span>
+      <span class="pipeline-sub">Runs asynchronously before any student asks a question</span>
+    </div>
+    <div class="flow-row">
+      <div class="node offline-node selected" data-id="raw-docs" onclick="selectNode('raw-docs')">
+        <div>
+          <div class="step-num">Step 1</div>
+          <div class="node-title">Raw Documents</div>
+          <div class="analogy-tag">Textbook &amp; Lecture Notes</div>
+        </div>
+        <div>
+          <div class="aws-tag">Amazon S3</div>
+          <div class="pitfall-tag">Pitfall: Uncleaned tables &amp; scanned PDFs</div>
+        </div>
+      </div>
+
+      <div class="arrow">&rarr;</div>
+
+      <div class="node offline-node" data-id="chunking" onclick="selectNode('chunking')">
+        <div>
+          <div class="step-num">Step 2</div>
+          <div class="node-title">Chunking</div>
+          <div class="analogy-tag">Cutting into Index Cards</div>
+        </div>
+        <div>
+          <div class="aws-tag">Bedrock KB Chunking Strategies</div>
+          <div class="pitfall-tag">Pitfall: Splitting sentences mid-context</div>
+        </div>
+      </div>
+
+      <div class="arrow">&rarr;</div>
+
+      <div class="node offline-node" data-id="embed-offline" onclick="selectNode('embed-offline')">
+        <div>
+          <div class="step-num">Step 3</div>
+          <div class="node-title">Embedding Model</div>
+          <div class="analogy-tag">Assigning Topic Coordinates</div>
+        </div>
+        <div>
+          <div class="aws-tag">Amazon Titan Text Embeddings</div>
+          <div class="pitfall-tag">Pitfall: Mismatched offline/online models</div>
+        </div>
+      </div>
+
+      <div class="arrow">&rarr;</div>
+
+      <div class="node offline-node" data-id="vectordb-offline" onclick="selectNode('vectordb-offline')">
+        <div>
+          <div class="step-num">Step 4</div>
+          <div class="node-title">Vector Database</div>
+          <div class="analogy-tag">Indexed Reference Library</div>
+        </div>
+        <div>
+          <div class="aws-tag">Amazon OpenSearch Serverless</div>
+          <div class="pitfall-tag">Pitfall: Stale index when docs update</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PHASE 2: ONLINE -->
+  <section class="pipeline-section">
+    <div class="pipeline-header">
+      <span class="pipeline-badge badge-online">Phase 2: Online Pipeline (Runtime Query)</span>
+      <span class="pipeline-sub">Executes in milliseconds when a student hits Enter</span>
+    </div>
+    <div class="flow-row">
+      <div class="node online-node" data-id="user-query" onclick="selectNode('user-query')">
+        <div>
+          <div class="step-num">Step 1</div>
+          <div class="node-title">Student Question</div>
+          <div class="analogy-tag">Reading the Exam Prompt</div>
+        </div>
+        <div>
+          <div class="aws-tag">RetrieveAndGenerate API</div>
+          <div class="pitfall-tag">Pitfall: Ambiguous or multi-part queries</div>
+        </div>
+      </div>
+
+      <div class="arrow">&rarr;</div>
+
+      <div class="node online-node" data-id="embed-online" onclick="selectNode('embed-online')">
+        <div>
+          <div class="step-num">Step 2</div>
+          <div class="node-title">Query Embedding</div>
+          <div class="analogy-tag">Translating Question to Math</div>
+        </div>
+        <div>
+          <div class="aws-tag">Amazon Titan Text Embeddings</div>
+          <div class="pitfall-tag">Pitfall: Exact acronyms lost in pure vector search</div>
+        </div>
+      </div>
+
+      <div class="arrow">&rarr;</div>
+
+      <div class="node online-node" data-id="retrieval" onclick="selectNode('retrieval')">
+        <div>
+          <div class="step-num">Step 3</div>
+          <div class="node-title">Semantic Retrieval</div>
+          <div class="analogy-tag">Pulling Top 3 Pages</div>
+        </div>
+        <div>
+          <div class="aws-tag">OpenSearch Vector Search (Top-K)</div>
+          <div class="pitfall-tag">Pitfall: Retrieving irrelevant "distractor" chunks</div>
+        </div>
+      </div>
+
+      <div class="arrow">&rarr;</div>
+
+      <div class="node online-node" data-id="augmentation" onclick="selectNode('augmentation')">
+        <div>
+          <div class="step-num">Step 4</div>
+          <div class="node-title">Prompt Augmentation</div>
+          <div class="analogy-tag">Opening Book Next to Exam</div>
+        </div>
+        <div>
+          <div class="aws-tag">Bedrock Orchestration Template</div>
+          <div class="pitfall-tag">Pitfall: Context window overflow or prompt injection</div>
+        </div>
+      </div>
+
+      <div class="arrow">&rarr;</div>
+
+      <div class="node online-node" data-id="generation" onclick="selectNode('generation')">
+        <div>
+          <div class="step-num">Step 5</div>
+          <div class="node-title">Grounded Generation</div>
+          <div class="analogy-tag">Writing Essay with Citations</div>
+        </div>
+        <div>
+          <div class="aws-tag">Amazon Bedrock FM (Claude / Nova)</div>
+          <div class="pitfall-tag">Pitfall: Model ignores context and falls back to memory</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSPECTOR PANEL -->
+  <section class="detail-panel" id="inspector">
+    <div class="detail-main">
+      <h2 id="det-title">Raw Documents (Phase 1 &bull; Step 1)</h2>
+      <p class="detail-desc" id="det-desc">Your private, domain-specific source files—such as university placement brochures, company eligibility PDFs, syllabus documents, and lecture slides—that the base LLM never saw during training.</p>
+      <div class="detail-box">
+        <div class="detail-box-label label-analogy">Open-Book Exam Analogy</div>
+        <p id="det-analogy">Before walking into the exam hall, you gather all your messy lecture notebooks, handouts, and textbooks onto your desk.</p>
+      </div>
+    </div>
+    <div class="detail-side">
+      <div class="detail-box">
+        <div class="detail-box-label label-aws">Amazon Bedrock Knowledge Bases</div>
+        <p id="det-aws">Stored as files inside an <strong>Amazon S3</strong> bucket configured as a Knowledge Base Data Source. Sync jobs automatically detect added, modified, or deleted files.</p>
+      </div>
+      <div class="detail-box">
+        <div class="detail-box-label label-warn">What Can Go Wrong?</div>
+        <p id="det-pitfall">Garbage in, garbage out: poorly formatted multi-column PDFs, unparsed tables, or outdated placement brochures will lead to inaccurate answers later.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="shared-note">
+    Tip for live demo: Notice that <strong>Embedding Model</strong> and <strong>Vector Database</strong> appear in both phases—the exact same math space bridges offline preparation and online search.
+  </div>
+</div>
+
+<script>
+  const nodeData = {
+    "raw-docs": {
+      title: "Raw Documents (Phase 1 • Step 1)",
+      desc: "Your private, domain-specific source files—such as university placement brochures, company eligibility PDFs, syllabus documents, and lecture slides—that the base LLM never saw during training.",
+      analogy: "Before walking into the exam hall, you gather all your messy lecture notebooks, handouts, and textbooks onto your desk.",
+      aws: "Stored as files inside an Amazon S3 bucket configured as a Knowledge Base Data Source. Sync jobs automatically detect added, modified, or deleted files.",
+      pitfall: "Garbage in, garbage out: poorly formatted multi-column PDFs, unparsed tables, or outdated placement brochures will lead to inaccurate answers later."
+    },
+    "chunking": {
+      title: "Chunking (Phase 1 • Step 2)",
+      desc: "Large documents are sliced into smaller, self-contained passages (e.g., 300–500 tokens) with a slight overlap so context isn't lost at the edges.",
+      analogy: "Instead of carrying a 600-page textbook, you summarize key topics onto individual index cards so you can flip through them rapidly.",
+      aws: "Handled automatically by Bedrock Knowledge Bases using Fixed-Size, Semantic, Hierarchical, or Custom Lambda chunking strategies.",
+      pitfall: "Chunks that are too small lose surrounding context (e.g., separating a GPA number from the company name); chunks that are too large dilute search accuracy."
+    },
+    "embed-offline": {
+      title: "Embedding Model — Offline (Phase 1 • Step 3)",
+      desc: "Each text chunk is passed through a neural network that converts human language into a dense vector (a list of hundreds or thousands of numbers) representing its semantic meaning.",
+      analogy: "You assign every index card a set of GPS coordinates on a map where similar ideas—like 'internship' and 'campus placement'—live right next to each other.",
+      aws: "Powered by Amazon Titan Text Embeddings V2 or Cohere Embed models inside Amazon Bedrock.",
+      pitfall: "You must use the exact same embedding model for indexing documents and encoding user questions, or their coordinate systems won't match."
+    },
+    "vectordb-offline": {
+      title: "Vector Database — Storage (Phase 1 • Step 4)",
+      desc: "The numerical vectors, original text chunks, and metadata (like filename and page number) are indexed in a specialized database built for high-speed similarity math.",
+      analogy: "You file all your coordinate-labeled index cards into a neatly organized card catalog so any topic can be found in seconds.",
+      aws: "Managed automatically by Amazon OpenSearch Serverless (default), or connected to Amazon Aurora (pgvector), Pinecone, or Redis.",
+      pitfall: "Forgetting to re-sync the vector database when new company criteria arrive causes the assistant to give outdated answers."
+    },
+    "user-query": {
+      title: "Student Question (Phase 2 • Step 1)",
+      desc: "A student types a natural-language question into the chat interface, such as 'Which companies visiting next week allow a 7.5 CGPA with no active backlogs?'",
+      analogy: "You sit down at your desk, open the exam paper, and read Question #1 carefully.",
+      aws: "Sent via a single API call to Amazon Bedrock's RetrieveAndGenerate API, which orchestrates the entire online pipeline.",
+      pitfall: "Vague queries ('Tell me about placements') or multi-hop questions comparing 5 different documents can struggle without query rewriting."
+    },
+    "embed-online": {
+      title: "Query Embedding (Phase 2 • Step 2)",
+      desc: "The student's question is converted into a numerical vector using the exact same embedding model from Phase 1.",
+      analogy: "You translate the exam question into the same GPS coordinate system you used to organize your index cards.",
+      aws: "Amazon Bedrock automatically invokes the configured Titan or Cohere embedding model on the incoming prompt.",
+      pitfall: "Pure vector embeddings capture meaning well, but can sometimes miss exact course codes or rare acronyms unless Hybrid Search (keyword + vector) is enabled."
+    },
+    "retrieval": {
+      title: "Semantic Retrieval (Phase 2 • Step 3)",
+      desc: "The database calculates mathematical distance (such as cosine similarity) between the question vector and all stored chunk vectors, returning the Top-K closest matches.",
+      analogy: "You walk over to your card catalog and pull out the 3 to 5 index cards whose coordinates are closest to the exam question.",
+      aws: "Executed against Amazon OpenSearch Serverless, with optional metadata filtering (e.g., filtering by year=2026) and reranking.",
+      pitfall: "If Top-K is too low, the answer might be missed; if Top-K is too high, noisy 'distractor' chunks can confuse the LLM."
+    },
+    "augmentation": {
+      title: "Prompt Augmentation (Phase 2 • Step 4)",
+      desc: "The application programmatically constructs a structured prompt combining system guardrails, the retrieved text chunks, and the student's original question.",
+      analogy: "You lay the 3 retrieved index cards open on your desk right next to the exam sheet so all facts are directly in front of your eyes.",
+      aws: "Built using Amazon Bedrock's default or custom Orchestration Prompt Template, instructing the model to answer strictly from the $search_results$.",
+      pitfall: "Retrieved documents containing malicious instructions (indirect prompt injection) or exceeding the model's context limit."
+    },
+    "generation": {
+      title: "Grounded Generation (Phase 2 • Step 5)",
+      desc: "The Foundation Model reads the augmented prompt, synthesizes a clear, conversational response grounded in the retrieved facts, and attaches source citations.",
+      analogy: "Using only the facts printed on your open index cards, you write out a clear, accurate exam answer and cite which lecture slide each fact came from.",
+      aws: "Generated by an Amazon Bedrock Foundation Model (such as Anthropic Claude or Amazon Nova) with built-in source attribution.",
+      pitfall: "Without strict system instructions ('If the answer is not in the context, say I don't know'), the LLM may still hallucinate from its pre-training memory."
+    }
+  };
+
+  const state = {
+    analogy: true,
+    aws: true,
+    pitfalls: false
+  };
+
+  function toggleLayer(layer) {
+    state[layer] = !state[layer];
+    const btn = document.getElementById("btn-" + layer);
+
+    if (layer === "analogy") {
+      document.body.classList.toggle("hide-analogy", !state.analogy);
+      btn.classList.toggle("active-analogy", state.analogy);
+      btn.textContent = "Open-Book Analogies: " + (state.analogy ? "ON" : "OFF");
+    } else if (layer === "aws") {
+      document.body.classList.toggle("hide-aws", !state.aws);
+      btn.classList.toggle("active-aws", state.aws);
+      btn.textContent = "AWS Bedrock Labels: " + (state.aws ? "ON" : "OFF");
+    } else if (layer === "pitfalls") {
+      document.body.classList.toggle("show-pitfalls", state.pitfalls);
+      btn.classList.toggle("active-pitfalls", state.pitfalls);
+      btn.textContent = "Failure Points: " + (state.pitfalls ? "ON" : "OFF");
+    }
+  }
+
+  function selectNode(id) {
+    document.querySelectorAll(".node").forEach(el => el.classList.remove("selected"));
+    const target = document.querySelector(`.node[data-id="${id}"]`);
+    if (target) target.classList.add("selected");
+
+    const data = nodeData[id];
+    if (!data) return;
+
+    document.getElementById("det-title").textContent = data.title;
+    document.getElementById("det-desc").textContent = data.desc;
+    document.getElementById("det-analogy").textContent = data.analogy;
+    document.getElementById("det-aws").textContent = data.aws;
+    document.getElementById("det-pitfall").textContent = data.pitfall;
+  }
+</script>
+</body>
+</html>

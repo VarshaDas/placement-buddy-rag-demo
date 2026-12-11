@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Placement Buddy</title>
+<style>
+  :root { --bg:#f6f7fb; --card:#fff; --ink:#1b1f2a; --mut:#5b6475; --acc:#3b5bdb; --line:#e1e4ec; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:18px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--ink); }
+  .top { display:flex; gap:12px; align-items:center; justify-content:flex-end; padding:10px 24px; background:#fff; border-bottom:1px solid var(--line); }
+  .pill { padding:4px 12px; border-radius:999px; font-size:18px; font-weight:600; }
+  #filter { background:#e7edff; color:var(--acc); }
+  .mock { background:#fff3cd; color:#7a5b00; }
+  main { max-width:960px; margin:0 auto; padding:24px; }
+  h1 { margin:8px 0 16px; font-size:36px; }
+  .row { display:flex; gap:10px; }
+  input[type=text] { flex:1; font-size:20px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; }
+  button { font-size:18px; padding:12px 22px; border:0; border-radius:10px; background:var(--acc); color:#fff; cursor:pointer; }
+  button:disabled { background:#a8b2d6; cursor:not-allowed; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin-top:16px; }
+  .card h2 { margin:0 0 8px; font-size:20px; }
+  #answer { min-height:1.5em; }
+  #answer h2, #answer h3 { font-size:22px; margin:14px 0 6px; }
+  #answer table { border-collapse:collapse; width:100%; margin:8px 0; }
+  #answer th, #answer td { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top; }
+  #answer th { background:#f0f2f8; }
+  #answer p, #answer ul { margin:6px 0; }
+  .msg { color:#b42318; font-weight:600; }
+  .src { border-top:1px solid var(--line); padding:10px 0; }
+  .src:first-of-type { border-top:0; }
+  .chip { display:inline-block; margin-left:8px; padding:0 10px; border-radius:999px; background:#e6f4ea; color:#14602b; font-size:18px; }
+  .snip { color:var(--mut); margin-top:4px; }
+  details summary { cursor:pointer; font-weight:600; font-size:20px; }
+  .step { padding:4px 0; color:var(--mut); }
+  select, input[type=file] { font-size:18px; padding:8px; }
+  .how { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
+  .box { border:2px solid var(--acc); border-radius:8px; padding:6px 12px; background:#fff; }
+  .cap { color:var(--mut); margin-top:8px; }
+  .tabs { display:flex; gap:8px; margin:0 0 8px; border-bottom:2px solid var(--line); }
+  .tab { background:none; color:var(--mut); border-radius:10px 10px 0 0; padding:10px 20px; font-weight:600; }
+  .tab.on { background:var(--acc); color:#fff; }
+  #archFrame { width:100%; height:calc(100vh - 190px); min-height:700px; border:1px solid var(--line); border-radius:12px; }
+  footer { text-align:center; color:var(--mut); padding:16px; font-size:18px; }
+</style>
+</head>
+<body>
+<div class="top"><span id="filter" class="pill">Filter: …</span><span class="pill mock">Mock data</span></div>
+<main>
+  <h1>Placement Buddy</h1>
+  <div class="tabs">
+    <button class="tab on" id="tabSearch" type="button">Search</button>
+    <button class="tab" id="tabArch" type="button">Architecture</button>
+  </div>
+  <div id="searchView">
+  <form id="askForm" class="row">
+    <input id="q" type="text" placeholder="Ask about placements…" autocomplete="off" required maxlength="1000">
+    <button id="ask" type="submit">Ask</button>
+  </form>
+  <div id="notice" class="msg"></div>
+
+  <div class="card"><h2>Answer</h2><div id="answer"></div></div>
+  <div class="card"><h2>Sources</h2><div id="sources">—</div></div>
+  <div class="card"><details><summary>Agent steps</summary><div id="steps"></div></details></div>
+
+  <div class="card">
+    <h2>Add a document</h2>
+    <form id="upForm" class="row" style="flex-wrap:wrap;align-items:center">
+      <input id="file" type="file" accept=".md,.pdf" required>
+      <label>Branch
+        <select id="branch"><option>CSE</option><option>ECE</option><option>Mechanical</option><option>ALL</option></select>
+      </label>
+      <button id="upBtn" type="submit">Upload &amp; Sync</button>
+    </form>
+    <div id="sync" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h2>How this works</h2>
+    <div class="how">
+      <span class="box">Upload PDF</span>→<span class="box">S3 bucket</span>→<span class="box">Sync</span>→
+      <span class="box">Knowledge Base (chunk + embed + store)</span>→<span class="box">This app asks</span>
+    </div>
+    <div class="cap">This demo is pre-connected. In a real app, uploads would land in S3 and trigger a sync.</div>
+  </div>
+  </div>
+  <div id="archView" hidden><iframe id="archFrame" title="RAG architecture"></iframe></div>
+</main>
+
+<script src="/vendor/marked.js"></script>
+<script src="/vendor/purify.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let syncing = false;
+let answerText = "";
+function renderAnswer() {
+  $("answer").innerHTML = DOMPurify.sanitize(marked.parse(answerText, { gfm: true }));
+}
+
+function showTab(arch) {
+  $("searchView").hidden = arch;
+  $("archView").hidden = !arch;
+  $("tabSearch").classList.toggle("on", !arch);
+  $("tabArch").classList.toggle("on", arch);
+  if (arch && !$("archFrame").src) $("archFrame").src = "/architecture.html";
+}
+$("tabSearch").onclick = () => showTab(false);
+$("tabArch").onclick = () => showTab(true);
+
+function setSyncing(on) {
+  syncing = on;
+  $("ask").disabled = on;
+  $("upBtn").disabled = on;
+  $("notice").textContent = on ? "Sync in progress" : "";
+}
+
+async function init() {
+  const i = await (await fetch("/api/info")).json();
+  $("filter").textContent = "Filter: " + i.filter;
+  if (i.syncing && i.jobId && i.jobId !== "starting") poll(i.jobId, Date.now());
+}
+
+function poll(id, t0) {
+  setSyncing(true);
+  $("sync").textContent = "Syncing…";
+  const timer = setInterval(async () => {
+    try {
+      const r = await (await fetch("/api/sync/" + encodeURIComponent(id))).json();
+      if (r.error) throw new Error(r.error);
+      const secs = Math.round((Date.now() - t0) / 1000);
+      if (r.status === "COMPLETE") {
+        clearInterval(timer); setSyncing(false);
+        $("sync").textContent = `Done (${r.added} added/updated) · ${secs}s`;
+      } else if (r.status === "FAILED" || r.status === "STOPPED") {
+        clearInterval(timer); setSyncing(false);
+        $("sync").textContent = "Sync failed: " + (r.reasons.join("; ") || r.status);
+      } else $("sync").textContent = `Syncing… ${secs}s`;
+    } catch (e) { clearInterval(timer); setSyncing(false); $("sync").textContent = "Sync check failed: " + e.message; }
+  }, 3000);
+}
+
+$("upForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = $("file").files[0];
+  if (!f) return;
+  if (f.size > 5 * 1024 * 1024) { $("sync").textContent = "File over 5 MB"; return; }
+  const fd = new FormData();
+  fd.append("branch", $("branch").value);
+  fd.append("file", f);
+  $("sync").textContent = "Uploading…";
+  const res = await fetch("/api/upload", { method: "POST", body: fd });
+  const j = await res.json();
+  if (!res.ok) {
+    $("sync").textContent = j.error;
+    if (res.status === 409 && j.jobId && j.jobId !== "starting") poll(j.jobId, Date.now());
+    return;
+  }
+  poll(j.ingestionJobId, Date.now());
+});
+
+$("askForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (syncing) return;
+  $("ask").disabled = true;
+  answerText = ""; renderAnswer(); $("sources").textContent = "…"; $("steps").innerHTML = "";
+  $("notice").textContent = "";
+  let got = false;
+  try {
+    const res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: $("q").value }) });
+    if (!res.ok) { $("notice").textContent = (await res.json()).error; $("sources").textContent = "—"; return; }
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let k;
+      while ((k = buf.indexOf("\n\n")) >= 0) {
+        const raw = buf.slice(0, k); buf = buf.slice(k + 2);
+        const ev = /event: (.*)/.exec(raw)?.[1], data = JSON.parse(/data: (.*)/.exec(raw)?.[1] || "{}");
+        handle(ev, data);
+        if (ev === "token") got = true;
+      }
+    }
+  } catch (err) { $("notice").textContent = err.message; }
+  finally { if (!syncing) $("ask").disabled = false; }
+});
+
+function handle(ev, d) {
+  if (ev === "token") { answerText += d.text; renderAnswer(); }
+  else if (ev === "final" && !answerText) { answerText = d.text; renderAnswer(); }
+  else if (ev === "step") {
+    const div = document.createElement("div"); div.className = "step";
+    div.textContent = `${d.step} · ${d.status} · ${d.message}` + (d.queries.length ? ` (query: ${d.queries.join(" | ")})` : "");
+    $("steps").appendChild(div);
+  } else if (ev === "sources") renderSources(d.sources);
+  else if (ev === "error") $("notice").textContent = d.message;
+  else if (ev === "done" && $("sources").textContent === "…") $("sources").textContent = "No verified records found";
+}
+
+function renderSources(list) {
+  const box = $("sources"); box.innerHTML = "";
+  if (!list.length) { box.textContent = "No verified records found"; return; }
+  for (const s of list) {
+    const div = document.createElement("div"); div.className = "src";
+    const b = document.createElement("b"); b.textContent = s.file;
+    div.appendChild(b);
+    if (s.branch) { const c = document.createElement("span"); c.className = "chip"; c.textContent = s.branch; div.appendChild(c); }
+    const sn = document.createElement("div"); sn.className = "snip"; sn.textContent = s.snippet;
+    div.appendChild(sn); box.appendChild(div);
+  }
+}
+init();
+</script>
+</body>
+</html>
