@@ -4,6 +4,8 @@ Ask a question like *"What is the CGPA cutoff for VoltCore?"* and get an answer 
 
 This is a small search app on top of **Amazon Bedrock Knowledge Bases**. It shows how **RAG** (Retrieval-Augmented Generation) works: the AI does not guess from memory. It first *looks up* your documents, then answers from what it found.
 
+📖 **New to RAG?** The [companion guide](https://gist.github.com/VarshaDas/c8c4c6e68fd3c3caedf2a3e528d11fba) has the cheat sheet, key terms, FAQs, videos and project ideas for this session. Read it alongside this README.
+
 All the data here is **made up** (fake companies, fake cutoffs). Nothing is real.
 
 ---
@@ -182,8 +184,3 @@ Use the **least permissions** that work. This app never deletes anything.
 ## Clean up
 
 To avoid charges, delete your **Knowledge Base**, its **vector store**, and your **S3 bucket** from the AWS Console when you are done.
-
-## Security notes
-
-- AWS credentials stay on your machine. They are never in the page, the code or the logs.
-- The app listens on `localhost` only. Do not expose it to the internet. It has no login.
